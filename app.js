@@ -205,7 +205,7 @@ function bindChips(){document.querySelectorAll('[data-chips]').forEach(c=>c.addE
 function head(title,sub,right){$('#top').innerHTML=`<button type="button" id="back" aria-label="Retour">‹ Retour</button><h1>${esc(title)}${sub?`<span class="sub">${esc(sub)}</span>`:''}</h1>${right||''}`;$('#back').onclick=back;if(S.screen==='home')$('#back').style.visibility='hidden';}
 if(window.visualViewport){const fixFoot=()=>{const f=$('#foot');if(!f)return;const vv=window.visualViewport;const off=window.innerHeight-(vv.height+vv.offsetTop);f.style.transform=off>2?`translateY(-${off}px)`:'';};window.visualViewport.addEventListener('resize',fixFoot);window.visualViewport.addEventListener('scroll',fixFoot);}
 function foot(html){const f=$('#foot');if(!html){f.hidden=true;f.innerHTML='';return;}f.hidden=false;f.innerHTML=`<div class="in">${html}</div>`;}
-function trEditor(list,id,noBtn){const q=lotQual(S.lot,list.map(t=>t.q));return `<div class="stack" id="${id}"${noBtn?' data-nobtn="1"':''}>${list.map((t,i)=>`<div class="tr-row" data-i="${i}"><input type="number" inputmode="decimal" step="0.5" placeholder="m" value="${t.h??''}" data-f="h" data-kp><select data-f="q"><option value="">Qualité</option>${q.map(x=>`<option${x===t.q?' selected':''}>${esc(x)}</option>`).join('')}</select><button type="button" class="x" data-del="${i}">✕</button><span class="tvol" data-tv="${i}"></span></div>`).join('')}
+function trEditor(list,id,noBtn){const q=lotQual(S.lot,list.map(t=>t.q));return `<div class="stack" id="${id}"${noBtn?' data-nobtn="1"':''}>${list.map((t,i)=>`<div class="tr-row" data-i="${i}"><input type="number" inputmode="decimal" step="0.5" placeholder="m" value="${t.h??''}" data-f="h" data-kp enterkeyhint="next"><select data-f="q"><option value="">Qualité</option>${q.map(x=>`<option${x===t.q?' selected':''}>${esc(x)}</option>`).join('')}</select><button type="button" class="x" data-del="${i}">✕</button><span class="tvol" data-tv="${i}"></span></div>`).join('')}
   ${noBtn?'':`<button type="button" class="btn add" data-add-tr="${id}">+ Ajouter un tronçon</button>`}</div>`;}
 function readTr(id){return [...document.querySelectorAll(`#${id} .tr-row`)].map(r=>({h:num(r.querySelector('[data-f=h]').value),q:r.querySelector('[data-f=q]').value})).filter(t=>t.h>0);}
 
@@ -518,16 +518,12 @@ V.saisieG=()=>{const l=S.lot,p=S.params;const ed=S.edit;let g;
   if($('#ltAb'))$('#ltAb').onclick=()=>{const r=resteG(f);if(!(r>0.005))return;f.chute=Math.round(((f.chute||0)+r)*100)/100;render();toast('Reste de '+f2(r)+' m abandonné (chute)');};
   if($('#ltAbNo'))$('#ltAbNo').onclick=()=>{f.chute=0;render();};
   $('#main').querySelectorAll('input[data-f]').forEach(i=>i.oninput=e=>{const b=f.billons[Number(e.target.dataset.i)],k=e.target.dataset.f;if(k==='note'){b.note=e.target.value;return;}if(k==='plq'){b.plq=e.target.value.trim();return;}let v=num(e.target.value);if((k==='rl'||k==='rd')&&v!=null)v=Math.abs(v);b[k]=v;updV();});
-  $('#main').querySelectorAll('input[data-f=lm]').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();i.closest('.bill').querySelector('[data-f=d]').focus();}}));
-  $('#main').querySelectorAll('input[data-f=d]').forEach(i=>i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#ok').click();}}));
   $('#main').querySelectorAll('[data-delb]').forEach(b=>b.onclick=()=>{f.billons.splice(Number(b.dataset.delb),1);f.billons.forEach((x,i)=>x.rang=i+1);render();});
   {const st=nxG?' style="flex:1;min-width:0;padding-inline:4px;font-size:.92em"':'';/* 4 boutons en modification avec grume suivante : resserrés pour tenir sur un téléphone */
   foot(`<button class="btn big" id="cancel"${st}>${ed?'Annuler':'Terminer'}</button><button type="button" class="btn big" id="addB"${st}>+ Billon</button><button class="btn primary big" id="ok"${st||' style="flex:2"'}>${ed?(nxG?'Enreg.':'Enregistrer'):'Grume suivante ›'}</button>${nxG?`<button type="button" class="btn primary big" id="okNext" style="flex:1.5;min-width:0;padding-inline:4px;font-size:.92em" title="Enregistrer puis ouvrir la grume n° ${esc(String(nxG.num))}">Enreg. + n° ${esc(String(nxG.num))} ›</button>`:''}`);}
   let goNext=false;if($('#okNext'))$('#okNext').onclick=()=>{goNext=true;$('#ok').click();goNext=false;};
   $('#addB').onclick=()=>{const lb=f.billons[f.billons.length-1];f.billons.push({rang:f.billons.length+1,lm:(l.lgFixe&&lenM(lb)>0)?lenM(lb):null,d:null,q:qFixe(l)?lb.q:''});render();setTimeout(()=>{const x=[...document.querySelectorAll(l.lgFixe?'input[data-f=d]':'input[data-f=lm]')].pop();x&&x.focus();},0);};
-  // Entrée / « suivant » au clavier : longueur → diamètre → billon suivant ou grume suivante
-  $('#main').querySelectorAll('input[data-f=lm],input[data-f=d]').forEach(i=>{i.setAttribute('enterkeyhint','next');i.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const k=i.dataset.f,n=Number(i.dataset.i);
-    const nx=k==='lm'?document.querySelector(`input[data-f=d][data-i="${n}"]`):document.querySelector(`input[data-f=lm][data-i="${n+1}"]`);if(nx)nx.focus();else $('#ok').click();};});
+  // Entrée / « suivant » au clavier : champ suivant seulement (voir KP.nextField), ne valide jamais un billon ni une grume
   $('#cancel').onclick=()=>{S.form={};S.edit=null;back();};
   $('#ok').onclick=()=>{try{// Les billons de fin laissés vides (ou sans diamètre) sont ignorés : on peut valider la grume et compléter plus tard (✎ dans le listing)
     while(f.billons.length>1&&!(f.billons[f.billons.length-1].d>0)){const e=f.billons.pop();if(lenM(e)>0&&!l.lgFixe)toast('Billon '+f.num+'.'+e.rang+' sans diamètre ignoré');}
@@ -1553,7 +1549,7 @@ const KP=(()=>{let box=null,idx=-1,fresh=false,keep=false,busy=false,pend=null;
   const all=()=>[...scope().querySelectorAll('input[data-kp]')].filter(i=>!i.disabled&&i.offsetParent!==null);
   const cur=()=>all()[idx]||null;
   const prep=i=>{if(i.dataset.kpok)return;i.dataset.kpok='1';i.setAttribute('inputmode','none');if(i.type==='number')i.type='text';i.setAttribute('autocomplete','off');};
-  const sync=()=>{if(!on()){if(box)close();return;}document.querySelectorAll('input[data-kp]:not([data-kpok])').forEach(prep);
+  const sync=()=>{document.querySelectorAll('input[data-kp]:not([enterkeyhint])').forEach(i=>i.setAttribute('enterkeyhint','next'));if(!on()){if(box)close();return;}document.querySelectorAll('input[data-kp]:not([data-kpok])').forEach(prep);
     /* écran redessiné : pendant une frappe on retrouve le champ ; sinon (grume suivante, retour…) le pavé se replie */
     if(box&&!box.hidden){if(!busy){close();return;}const el=cur();if(!el){close();return;}if(document.activeElement!==el){keep=true;el.focus({preventScroll:true});keep=false;}paint();}};
   const css=`.kp{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#e9ebe6;border-top:1px solid #cfd3ca;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:46px repeat(4,56px);gap:7px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -1571,7 +1567,8 @@ input[data-kpon]{outline:3px solid #1f4d2e;outline-offset:1px}`;
     /* pointerdown + preventDefault : la touche réagit tout de suite et le champ garde le focus (pas de clavier du téléphone) */
     box.addEventListener('pointerdown',e=>{e.preventDefault();const b=e.target.closest('button');if(!b)return;if(b.dataset.c!=null)type(b.dataset.c);else if(b.dataset.a==='back')back();else if(b.dataset.a==='next')next();else close(true);});};
   const label=el=>{const l=el.closest('label');const t=l&&l.querySelector('.l');let x=t?t.textContent.trim():'';if(!x)x=el.dataset.k==='num'||el.id==='epNum'?'N°':el.dataset.k==='lm'||el.id==='epL'?'Longueur (m)':el.dataset.k==='d'||el.id==='epD'?'Diamètre (cm)':el.dataset.f==='h'?'Hauteur qualité (m)':'';return x.replace(/\s+/g,' ').slice(0,60);};
-  const nextLabel=()=>{const l=all();if(idx>=0&&idx<l.length-1)return 'Suivant ›';return S.screen==='saisieG'&&$('#addB')&&scope()===document?'+ Billon':'OK';};
+  const trSel=el=>{const r=el&&el.closest('.tr-row');return r?r.querySelector('select[data-f="q"]'):null;};
+  const nextLabel=()=>{const el=cur();if(trSel(el))return 'Qualité ›';const l=all();return idx>=0&&idx<l.length-1?'Suivant ›':'OK';};
   const paint=()=>{const el=cur();if(!el||!box)return;document.querySelectorAll('input[data-kpon]').forEach(i=>{if(i!==el)i.removeAttribute('data-kpon');});el.setAttribute('data-kpon','1');
     box.querySelector('.klab').innerHTML=esc(label(el))+' : <b>'+esc(el.value||'—')+'</b>';box.querySelector('.knx').textContent=nextLabel();};
   const place=()=>{const el=cur();if(!el)return;const h=box.getBoundingClientRect().height;document.documentElement.style.setProperty('--kp-h',h+'px');document.body.classList.add('kp-open');
@@ -1588,15 +1585,19 @@ input[data-kpon]{outline:3px solid #1f4d2e;outline-offset:1px}`;
   const type=ch=>{const el=cur();if(!el)return;let v=fresh?'':el.value;if(ch===','){if(/[.,]/.test(v))return;if(v==='')v='0';}if(v.length>=12)return;write(v+ch);};
   const back=()=>{const el=cur();if(!el)return;write(el.value.slice(0,-1));};
   const next=()=>{busy=true;try{next0();}finally{busy=false;}};
-  const next0=()=>{const el=cur();if(!el)return;const i=idx,last=i>=all().length-1,addB=last&&S.screen==='saisieG'&&scope()===document&&$('#addB');fire(el,'change');
-    if(addB){const b=$('#addB');if(b)b.click();const lm=[...document.querySelectorAll('input[data-kp][data-f="lm"]')].filter(x=>!x.disabled).pop();if(lm&&!lm.value){lm.focus({preventScroll:true});open(lm);}else close(true);return;}
+  /* « Suivant » (pavé de l'appli ou touche Entrée/Suivant du clavier du téléphone) : passe au champ suivant, sans jamais valider un billon, une grume ou un arbre.
+     Après une hauteur de qualité, ouvre la liste des qualités de la même ligne. */
+  const pick=sel=>{sel.focus();try{if(sel.showPicker)sel.showPicker();}catch(e){}};
+  const next0=()=>{const el=cur();if(!el)return;const i=idx;fire(el,'change');const e2=cur()||el,q=trSel(e2);if(q){close();pick(q);return;}
     const l=all();if(i+1<l.length){idx=-1;l[i+1].focus({preventScroll:true});open(l[i+1]);}else close(true);};
+  const nextField=el=>{const q=trSel(el);if(q){pick(q);return;}const l=all(),i=l.indexOf(el);if(i>=0&&i+1<l.length){l[i+1].focus();try{l[i+1].select();}catch(e){}}else el.blur();};
+  document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.matches||!t.matches('input[data-kp]'))return;e.preventDefault();if(box&&!box.hidden)next();else nextField(t);});
   document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.matches&&t.matches('input[data-kp]')){if(on())open(t);}/* un bouton de l'écran est touché : le pavé ne se replie qu'après le clic, sinon la barre de boutons bouge sous le doigt et le clic est perdu */
     else if(box&&!box.hidden&&!keep&&!pend)pend=setTimeout(()=>close(),700);});
   document.addEventListener('click',()=>{if(pend)close();});
   document.addEventListener('pointerdown',e=>{if(!on())return;const t=e.target;if(t.closest&&t.closest('.kp'))return;const i=t.matches&&t.matches('input[data-kp]')?t:null;
     if(i){prep(i);if(document.activeElement===i)open(i);}},true);
-  return{sync,close,on};})();
+  return{sync,close,on,nextField};})();
 function render(){chipCb=null;$('#main').classList.remove('wide');if(S.screen!=='newLot'&&S.screen!=='lot')S.pendingInv=null;if(window.CubageVoice)window.CubageVoice.unbind();const v=V[S.screen]||V.home;v();if(window.CubageVoice)window.CubageVoice.apresRendu();
   document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{if(b.dataset.blt)S.bLotT=b.dataset.blt;S.hist.push(S.screen);S.form={};S.edit=null;go(b.dataset.go);});
   document.querySelectorAll('[data-open]').forEach(b=>{if(!b.onclick)b.onclick=()=>{S.lot=S.lots.find(l=>l.id===b.dataset.open);S.mod=S.lot.type;S.slFilter='';S.hist=['home','module','lots'];go('lot');};});
