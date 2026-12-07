@@ -1543,7 +1543,7 @@ async function loadRef(silent){const url=S.params.syncUrl;if(!url){if(!silent)to
 /* ===== Pavé numérique de l'appli (option des Paramètres, téléphones et tablettes seulement) =====
    Remplace le clavier du téléphone sur les champs marqués data-kp : même disposition sur tous les appareils (virgule en bas à gauche, 0 au milieu, Suivant à droite).
    Le pavé écrit dans le champ et déclenche les mêmes évènements (input, change) qu'une frappe : la logique de saisie n'est pas dupliquée. */
-const KP=(()=>{let box=null,idx=-1,fresh=false,keep=false,busy=false,pend=null;
+const KP=(()=>{let box=null,idx=-1,fresh=false,keep=false,busy=false,pend=null,lastClose=0,downAt=0;
   const on=()=>!!(S.params&&S.params.pave)&&window.matchMedia&&matchMedia('(pointer:coarse)').matches;
   const scope=()=>{const ms=document.querySelectorAll('.modal');return ms.length?ms[ms.length-1]:document;};
   const all=()=>[...scope().querySelectorAll('input[data-kp]')].filter(i=>!i.disabled&&i.offsetParent!==null);
@@ -1565,7 +1565,10 @@ input[data-kpon]{outline:3px solid #1f4d2e;outline-offset:1px}`;
       [1,2,3,4,5,6,7,8,9].map(n=>'<button type="button" data-c="'+n+'">'+n+'</button>').join('')+'<button type="button" class="kcm" data-c=",">,</button><button type="button" data-c="0">0</button><button type="button" class="knx" data-a="next">Suivant ›</button>';
     document.body.appendChild(box);
     /* pointerdown + preventDefault : la touche réagit tout de suite et le champ garde le focus (pas de clavier du téléphone) */
-    box.addEventListener('pointerdown',e=>{e.preventDefault();const b=e.target.closest('button');if(!b)return;if(b.dataset.c!=null)type(b.dataset.c);else if(b.dataset.a==='back')back();else if(b.dataset.a==='next')next();else close(true);});};
+    box.addEventListener('pointerdown',e=>{e.preventDefault();const b=e.target.closest('button');if(!b)return;if(b.dataset.c!=null)type(b.dataset.c);else if(b.dataset.a==='back')back();});
+    /* « Suivant/OK » et « replier » n'agissent qu'au relâchement (clic) : s'ils repliaient le pavé dès l'appui, le relâchement du doigt tombait sur le bouton
+       de l'écran passé dessous (« Grume suivante », « Ajouter ») et validait la grume ou l'arbre. */
+    box.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='next')next();else if(b.dataset.a==='close')close(true);});};
   const label=el=>{const l=el.closest('label');const t=l&&l.querySelector('.l');let x=t?t.textContent.trim():'';if(!x)x=el.dataset.k==='num'||el.id==='epNum'?'N°':el.dataset.k==='lm'||el.id==='epL'?'Longueur (m)':el.dataset.k==='d'||el.id==='epD'?'Diamètre (cm)':el.dataset.f==='h'?'Hauteur qualité (m)':'';return x.replace(/\s+/g,' ').slice(0,60);};
   const trSel=el=>{const r=el&&el.closest('.tr-row');return r?r.querySelector('select[data-f="q"]'):null;};
   const nextLabel=()=>{const el=cur();if(trSel(el))return 'Qualité ›';const l=all();return idx>=0&&idx<l.length-1?'Suivant ›':'OK';};
@@ -1576,7 +1579,7 @@ input[data-kpon]{outline:3px solid #1f4d2e;outline-offset:1px}`;
     /* on garde visible le champ et, si la place le permet, ce qui est juste dessous (volume du billon) */
     const dy=Math.min(r.bottom+96-lim,r.top-84);if(dy>0)window.scrollBy(0,dy);else if(r.top<70)window.scrollBy(0,r.top-90);};
   const open=el=>{if(!on())return;clearTimeout(pend);pend=null;if(!box)build();prep(el);const l=all(),i=l.indexOf(el);if(i<0)return;const same=!box.hidden&&i===idx;idx=i;if(!keep&&!same)fresh=true;box.hidden=false;paint();place();};
-  const close=blur=>{clearTimeout(pend);pend=null;if(!box||box.hidden)return;const el=cur();box.hidden=true;idx=-1;document.body.classList.remove('kp-open');document.documentElement.style.removeProperty('--kp-h');
+  const close=blur=>{clearTimeout(pend);pend=null;if(!box||box.hidden)return;lastClose=Date.now();const el=cur();box.hidden=true;idx=-1;document.body.classList.remove('kp-open');document.documentElement.style.removeProperty('--kp-h');
     document.querySelectorAll('input[data-kpon]').forEach(i=>i.removeAttribute('data-kpon'));if(blur&&el){fire(el,'change');if(document.activeElement===el)el.blur();}};
   const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
   /* après la réaction de l'écran (qui peut se redessiner), on retrouve le champ à la même place */
@@ -1587,13 +1590,20 @@ input[data-kpon]{outline:3px solid #1f4d2e;outline-offset:1px}`;
   const next=()=>{busy=true;try{next0();}finally{busy=false;}};
   /* « Suivant » (pavé de l'appli ou touche Entrée/Suivant du clavier du téléphone) : passe au champ suivant, sans jamais valider un billon, une grume ou un arbre.
      Après une hauteur de qualité, ouvre la liste des qualités de la même ligne. */
-  const pick=sel=>{sel.focus();try{if(sel.showPicker)sel.showPicker();}catch(e){}};
+  /* Liste des qualités en grands boutons (identique sur tous les téléphones, ne dépend pas de la liste déroulante du navigateur) */
+  const pick=sel=>{if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();const m=document.createElement('div');m.className='modal';
+    const ops=[...sel.options].filter(o=>o.value!=='');m.innerHTML='<div class="modal-box" style="max-height:80vh"><b>Qualité du tronçon</b><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;overflow:auto">'+
+      ops.map((o,i)=>'<button type="button" class="btn big'+(o.value===sel.value?' primary':'')+'" data-qi="'+i+'" style="min-width:0;padding-inline:6px">'+esc(o.textContent)+'</button>').join('')+'</div><button type="button" class="btn big" data-qx>Fermer</button></div>';
+    document.body.appendChild(m);const t0=Date.now();m.addEventListener('click',e=>{if(Date.now()-t0<350)return;const b=e.target.closest('[data-qi]');if(b){sel.value=ops[Number(b.dataset.qi)].value;fire(sel,'change');m.remove();return;}if(e.target===m||e.target.closest('[data-qx]'))m.remove();});};
   const next0=()=>{const el=cur();if(!el)return;const i=idx;fire(el,'change');const e2=cur()||el,q=trSel(e2);if(q){close();pick(q);return;}
     const l=all();if(i+1<l.length){idx=-1;l[i+1].focus({preventScroll:true});open(l[i+1]);}else close(true);};
   const nextField=el=>{const q=trSel(el);if(q){pick(q);return;}const l=all(),i=l.indexOf(el);if(i>=0&&i+1<l.length){l[i+1].focus();try{l[i+1].select();}catch(e){}}else el.blur();};
   document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.matches||!t.matches('input[data-kp]'))return;e.preventDefault();if(box&&!box.hidden)next();else nextField(t);});
   document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.matches&&t.matches('input[data-kp]')){if(on())open(t);}/* un bouton de l'écran est touché : le pavé ne se replie qu'après le clic, sinon la barre de boutons bouge sous le doigt et le clic est perdu */
     else if(box&&!box.hidden&&!keep&&!pend)pend=setTimeout(()=>close(),700);});
+  /* sécurité : si le pavé s'est replié pendant qu'un doigt était posé, le clic de ce même appui ne doit pas retomber sur la barre de boutons de l'écran */
+  document.addEventListener('pointerdown',()=>{downAt=Date.now();},true);
+  document.addEventListener('click',e=>{if(!pend&&lastClose>=downAt&&Date.now()-lastClose<700&&e.target.closest&&e.target.closest('.foot')){e.preventDefault();e.stopPropagation();}},true);
   document.addEventListener('click',()=>{if(pend)close();});
   document.addEventListener('pointerdown',e=>{if(!on())return;const t=e.target;if(t.closest&&t.closest('.kp'))return;const i=t.matches&&t.matches('input[data-kp]')?t:null;
     if(i){prep(i);if(document.activeElement===i)open(i);}},true);
