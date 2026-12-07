@@ -1547,14 +1547,15 @@ async function loadRef(silent){const url=S.params.syncUrl;if(!url){if(!silent)to
 /* ===== Pavé numérique de l'appli (option des Paramètres, téléphones et tablettes seulement) =====
    Remplace le clavier du téléphone sur les champs marqués data-kp : même disposition sur tous les appareils (virgule en bas à gauche, 0 au milieu, Suivant à droite).
    Le pavé écrit dans le champ et déclenche les mêmes évènements (input, change) qu'une frappe : la logique de saisie n'est pas dupliquée. */
-const KP=(()=>{let box=null,idx=-1,fresh=false,keep=false;
+const KP=(()=>{let box=null,idx=-1,fresh=false,keep=false,busy=false,pend=null;
   const on=()=>!!(S.params&&S.params.pave)&&window.matchMedia&&matchMedia('(pointer:coarse)').matches;
   const scope=()=>{const ms=document.querySelectorAll('.modal');return ms.length?ms[ms.length-1]:document;};
   const all=()=>[...scope().querySelectorAll('input[data-kp]')].filter(i=>!i.disabled&&i.offsetParent!==null);
   const cur=()=>all()[idx]||null;
   const prep=i=>{if(i.dataset.kpok)return;i.dataset.kpok='1';i.setAttribute('inputmode','none');if(i.type==='number')i.type='text';i.setAttribute('autocomplete','off');};
   const sync=()=>{if(!on()){if(box)close();return;}document.querySelectorAll('input[data-kp]:not([data-kpok])').forEach(prep);
-    if(box&&!box.hidden){const el=cur();if(!el){close();return;}if(document.activeElement!==el){keep=true;el.focus({preventScroll:true});keep=false;}paint();}};
+    /* écran redessiné : pendant une frappe on retrouve le champ ; sinon (grume suivante, retour…) le pavé se replie */
+    if(box&&!box.hidden){if(!busy){close();return;}const el=cur();if(!el){close();return;}if(document.activeElement!==el){keep=true;el.focus({preventScroll:true});keep=false;}paint();}};
   const css=`.kp{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#e9ebe6;border-top:1px solid #cfd3ca;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:46px repeat(4,56px);gap:7px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .kp[hidden]{display:none}.kp .kbar{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:13px;color:#4b5a4f;min-width:0}
 .kp .kbar .klab{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kp .kbar b{color:#1f4d2e;font-size:16px}
@@ -1577,19 +1578,22 @@ input[data-kpon]{outline:3px solid #1f4d2e;outline-offset:1px}`;
     if(scope()!==document)return;const f=$('#foot'),fh=f&&!f.hidden?f.getBoundingClientRect().height:0,lim=window.innerHeight-h-fh-14,r=el.getBoundingClientRect();
     /* on garde visible le champ et, si la place le permet, ce qui est juste dessous (volume du billon) */
     const dy=Math.min(r.bottom+96-lim,r.top-84);if(dy>0)window.scrollBy(0,dy);else if(r.top<70)window.scrollBy(0,r.top-90);};
-  const open=el=>{if(!on())return;if(!box)build();prep(el);const l=all(),i=l.indexOf(el);if(i<0)return;const same=!box.hidden&&i===idx;idx=i;if(!keep&&!same)fresh=true;box.hidden=false;paint();place();};
-  const close=blur=>{if(!box||box.hidden)return;const el=cur();box.hidden=true;idx=-1;document.body.classList.remove('kp-open');document.documentElement.style.removeProperty('--kp-h');
+  const open=el=>{if(!on())return;clearTimeout(pend);pend=null;if(!box)build();prep(el);const l=all(),i=l.indexOf(el);if(i<0)return;const same=!box.hidden&&i===idx;idx=i;if(!keep&&!same)fresh=true;box.hidden=false;paint();place();};
+  const close=blur=>{clearTimeout(pend);pend=null;if(!box||box.hidden)return;const el=cur();box.hidden=true;idx=-1;document.body.classList.remove('kp-open');document.documentElement.style.removeProperty('--kp-h');
     document.querySelectorAll('input[data-kpon]').forEach(i=>i.removeAttribute('data-kpon'));if(blur&&el){fire(el,'change');if(document.activeElement===el)el.blur();}};
   const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
   /* après la réaction de l'écran (qui peut se redessiner), on retrouve le champ à la même place */
   const after=()=>{const el=cur();if(!el){close();return;}prep(el);if(document.activeElement!==el){keep=true;el.focus({preventScroll:true});keep=false;}paint();};
-  const write=v=>{const el=cur();if(!el)return;el.value=v;fresh=false;fire(el,'input');after();};
+  const write=v=>{const el=cur();if(!el)return;el.value=v;fresh=false;busy=true;try{fire(el,'input');}finally{busy=false;}after();};
   const type=ch=>{const el=cur();if(!el)return;let v=fresh?'':el.value;if(ch===','){if(/[.,]/.test(v))return;if(v==='')v='0';}if(v.length>=12)return;write(v+ch);};
   const back=()=>{const el=cur();if(!el)return;write(el.value.slice(0,-1));};
-  const next=()=>{const el=cur();if(!el)return;const i=idx,last=i>=all().length-1,addB=last&&S.screen==='saisieG'&&scope()===document&&$('#addB');fire(el,'change');
+  const next=()=>{busy=true;try{next0();}finally{busy=false;}};
+  const next0=()=>{const el=cur();if(!el)return;const i=idx,last=i>=all().length-1,addB=last&&S.screen==='saisieG'&&scope()===document&&$('#addB');fire(el,'change');
     if(addB){const b=$('#addB');if(b)b.click();const lm=[...document.querySelectorAll('input[data-kp][data-f="lm"]')].filter(x=>!x.disabled).pop();if(lm&&!lm.value){lm.focus({preventScroll:true});open(lm);}else close(true);return;}
     const l=all();if(i+1<l.length){idx=-1;l[i+1].focus({preventScroll:true});open(l[i+1]);}else close(true);};
-  document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.matches&&t.matches('input[data-kp]')){if(on())open(t);}else if(box&&!box.hidden&&!keep)close();});
+  document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.matches&&t.matches('input[data-kp]')){if(on())open(t);}/* un bouton de l'écran est touché : le pavé ne se replie qu'après le clic, sinon la barre de boutons bouge sous le doigt et le clic est perdu */
+    else if(box&&!box.hidden&&!keep&&!pend)pend=setTimeout(()=>close(),700);});
+  document.addEventListener('click',()=>{if(pend)close();});
   document.addEventListener('pointerdown',e=>{if(!on())return;const t=e.target;if(t.closest&&t.closest('.kp'))return;const i=t.matches&&t.matches('input[data-kp]')?t:null;
     if(i){prep(i);if(document.activeElement===i)open(i);}},true);
   return{sync,close,on};})();
