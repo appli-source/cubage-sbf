@@ -1543,7 +1543,7 @@ async function loadRef(silent){const url=S.params.syncUrl;if(!url){if(!silent)to
 /* ===== Pavé numérique de l'appli (option des Paramètres, téléphones et tablettes seulement) =====
    Remplace le clavier du téléphone sur les champs marqués data-kp : même disposition sur tous les appareils (virgule en bas à gauche, 0 au milieu, Suivant à droite).
    Le pavé écrit dans le champ et déclenche les mêmes évènements (input, change) qu'une frappe : la logique de saisie n'est pas dupliquée. */
-const KP=(()=>{let box=null,idx=-1,fresh=false,keep=false,busy=false,pend=null,lastClose=0,downAt=0;
+const KP=(()=>{let box=null,idx=-1,fresh=false,keep=false,busy=false,pend=null,lastClose=0,downAt=0,downEl=null;
   const on=()=>!!(S.params&&S.params.pave)&&window.matchMedia&&matchMedia('(pointer:coarse)').matches;
   const scope=()=>{const ms=document.querySelectorAll('.modal');return ms.length?ms[ms.length-1]:document;};
   const all=()=>[...scope().querySelectorAll('input[data-kp]')].filter(i=>!i.disabled&&i.offsetParent!==null);
@@ -1599,10 +1599,14 @@ input[data-kpon]{outline:3px solid #1f4d2e;outline-offset:1px}`;
     const l=all();if(i+1<l.length){idx=-1;l[i+1].focus({preventScroll:true});open(l[i+1]);}else close(true);};
   const nextField=el=>{const q=trSel(el);if(q){pick(q);return;}const l=all(),i=l.indexOf(el);if(i>=0&&i+1<l.length){l[i+1].focus();try{l[i+1].select();}catch(e){}}else el.blur();};
   document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.matches||!t.matches('input[data-kp]'))return;e.preventDefault();if(box&&!box.hidden)next();else nextField(t);});
-  document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.matches&&t.matches('input[data-kp]')){if(on())open(t);}/* un bouton de l'écran est touché : le pavé ne se replie qu'après le clic, sinon la barre de boutons bouge sous le doigt et le clic est perdu */
+  document.addEventListener('focusin',e=>{const t=e.target;
+    /* Sur Android, la touche « Suiv. » du clavier du téléphone n'envoie pas de touche Entrée : le navigateur déplace lui-même le focus sur le champ suivant.
+       Quand le focus arrive ainsi sur la liste des qualités depuis la hauteur de la même ligne (et non par un appui du doigt sur la liste), on ouvre le choix des qualités. */
+    if(t&&t.matches&&t.matches('.tr-row select[data-f="q"]')){const r=e.relatedTarget;if(r&&r.matches&&r.matches('input[data-f="h"]')&&r.closest('.tr-row')===t.closest('.tr-row')&&!(downEl===t&&Date.now()-downAt<800)&&!document.querySelector('.modal [data-qi]')){if(box&&!box.hidden)close();pick(t);return;}}
+    if(t&&t.matches&&t.matches('input[data-kp]')){if(on())open(t);}/* un bouton de l'écran est touché : le pavé ne se replie qu'après le clic, sinon la barre de boutons bouge sous le doigt et le clic est perdu */
     else if(box&&!box.hidden&&!keep&&!pend)pend=setTimeout(()=>close(),700);});
   /* sécurité : si le pavé s'est replié pendant qu'un doigt était posé, le clic de ce même appui ne doit pas retomber sur la barre de boutons de l'écran */
-  document.addEventListener('pointerdown',()=>{downAt=Date.now();},true);
+  document.addEventListener('pointerdown',e=>{downAt=Date.now();downEl=e.target;},true);
   document.addEventListener('click',e=>{if(!pend&&lastClose>=downAt&&Date.now()-lastClose<700&&e.target.closest&&e.target.closest('.foot')){e.preventDefault();e.stopPropagation();}},true);
   document.addEventListener('click',()=>{if(pend)close();});
   document.addEventListener('pointerdown',e=>{if(!on())return;const t=e.target;if(t.closest&&t.closest('.kp'))return;const i=t.matches&&t.matches('input[data-kp]')?t:null;
