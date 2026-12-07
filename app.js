@@ -583,7 +583,7 @@ V.saisieP=()=>{const l=S.lot,p=S.params,ed=S.edit;let a=ed?l.arbres.find(x=>x.id
    ${mode==='classes'||(ed&&mode!=='pieds')||(ed&&(f.n||1)>1)?`<label class="f" style="max-width:200px"><span class="l">Nombre de tiges${!ed&&f.d?' en classe '+f.d:''}</span><input class="big" id="n" type="number" inputmode="numeric" min="1" value="${f.n||1}"></label>`:''}
    ${mode!=='diam'?`<label class="f" style="max-width:200px"><span class="l">Hauteur (m)${mode==='classes'?' · optionnel':''}</span><input class="big" id="h" data-kp type="number" inputmode="decimal" step="0.5" value="${f.h??''}" placeholder="m"></label>
    <div class="vbox main"><b id="av">—</b><small id="avs">m³</small></div>
-   <div class="stack sec"><span class="sec-t">Tronçons de qualité <span class="muted">(du bas vers le haut, optionnel)</span></span>${trEditor(f.tr||[],'tr',true)}<div class="row"><p class="muted grow" style="margin:0" id="trRest">Le reste jusqu’à la hauteur est compté en « ${esc(resteQ())} ».</p>${addBtn('q')}</div></div>`:''}
+   <div class="stack sec"><span class="sec-t">Tronçons de qualité <span class="muted">(du bas vers le haut, optionnel)</span></span>${trEditor(f.tr||[],'tr',true)}<p class="muted" style="margin:0" id="trRest">Le reste jusqu’à la hauteur est compté en « ${esc(resteQ())} ».</p><label class="row" style="align-items:center;gap:10px;justify-content:flex-start;cursor:pointer">${addBtn('q')}<span>Ajouter une qualité non présélectionnée</span></label></div>`:''}
    ${mode==='diam'&&!byClass?'':''}
    ${l.arbres.length?`<div class="row"><span class="muted grow">Dernière : ${lastArbre(l)}</span><button type="button" class="btn" id="undo">Annuler dernière</button></div>`:''}
   </div>`;
