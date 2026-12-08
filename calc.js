@@ -103,9 +103,17 @@ function dmm(D,tarif){const d=Math.min(100,Math.max(6,Math.round(D)));const row=
 function volBillon(Dcm,Lm){if(!(Dcm>0)||!(Lm>0))return 0;return PI*Math.pow(Dcm/200,2)*Lm;}
 // Volume cumulé Chaudé (m3) jusqu'à la hauteur h (m), D cm à 1,30 m, n tiges
 function volChaude(Dcm,h,tarif,n){n=n||1;if(!(Dcm>0)||!(h>0))return 0;const dec=dmm(Dcm,tarif);const dmid=Dcm-((h/2)-1)*dec/PI;if(dmid<=0)return 0;return PI*Math.pow(dmid/200,2)*h*n;}
-// Volumes par tronçon (cumul différentiel). tr=[{h,q}], H hauteur totale. Retourne [{h,q,v}] + reste sans qualité
-function volTroncons(Dcm,H,tarif,n,tr){const out=[];let cum=0,prev=0;for(const t of(tr||[])){if(!(t.h>0))continue;cum+=t.h;if(cum>H)cum=H;const v=volChaude(Dcm,cum,tarif,n)-prev;out.push({h:t.h,q:t.q||'',v:Math.max(0,v)});prev+=Math.max(0,v);if(cum>=H)break;}
-if(cum<H){const v=volChaude(Dcm,H,tarif,n)-prev;out.push({h:H-cum,q:'',v:Math.max(0,v)});}return out;}
+// Volumes par tronçon. tr=[{h,q}] du bas vers le haut, H hauteur totale. Retourne [{h,q,v}] + reste sans qualité.
+// Le volume de l'arbre reste celui du tarif Chaudé sur toute la hauteur (volChaude(D,H)) ; il est réparti entre les tronçons selon la forme de la tige :
+// chaque tronçon pèse π/4·d²·longueur, d étant le diamètre en son milieu avec la même décroissance métrique. La somme des tronçons est donc toujours égale
+// au volume de l'arbre. (L'ancien calcul par différences de volumes cumulés dépassait ce volume quand la tige est haute et la décroissance forte :
+// le volume cumulé du tarif n'augmente plus en haut de l'arbre, le dernier tronçon tombait à 0 et les premiers étaient surestimés.)
+function volTroncons(Dcm,H,tarif,n,tr){n=n||1;const segs=[];let cum=0;
+  for(const t of(tr||[])){if(!(t.h>0))continue;const a=cum,b=Math.min(H,cum+t.h);if(!(b>a))break;segs.push({h:t.h,q:t.q||'',a,b});cum=b;if(cum>=H)break;}
+  if(H>0&&cum<H)segs.push({h:H-cum,q:'',a:cum,b:H});
+  const tot=volChaude(Dcm,H,tarif,n);if(!(tot>0))return segs.map(s=>({h:s.h,q:s.q,v:0}));
+  const k=dmm(Dcm,tarif)/PI,w=segs.map(s=>{const d=Math.max(0,Dcm-((s.a+s.b)/2-1)*k);return d*d*(s.b-s.a);}),sw=w.reduce((x,y)=>x+y,0);
+  return segs.map((s,i)=>({h:s.h,q:s.q,v:sw>0?tot*w[i]/sw:0}));}
 // Classe de diamètre : multiple de step le plus proche
 function classe(Dcm,step){step=step||5;return Math.round(Dcm/step)*step;}
 const api={DMM,dmm,volBillon,volChaude,volTroncons,classe};

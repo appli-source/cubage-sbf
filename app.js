@@ -87,8 +87,9 @@ function qualRecap(r){const m={};for(const x of r.rows){const k=x.ess+'|'+x.q;co
   const list=Object.values(m).sort((a,b)=>a.ess.localeCompare(b.ess)||a.q.localeCompare(b.q));const out=[];
   const fin=(t,kind)=>({...t,kind,dm:t.n&&t.sd?t.sd/t.n:null,lm:t.n&&t.sl?t.sl/t.n:null,m:t.hasM?t.m:null,pm:t.hasM&&t.v?t.m/t.v:null});
   const sum=(arr,ess)=>arr.reduce((a,t)=>({ess,q:'',n:a.n+t.n,v:a.v+t.v,sd:a.sd+t.sd,sl:a.sl+t.sl,m:a.m+t.m,hasM:a.hasM||t.hasM}),{ess,q:'',n:0,v:0,sd:0,sl:0,m:0,hasM:false});
-  for(const e of [...new Set(list.map(t=>t.ess))]){const sub=list.filter(t=>t.ess===e);out.push(...sub.map(t=>fin(t,'q')));if(sub.length>1)out.push(fin(sum(sub,e),'e'));}
-  out.push(fin(sum(list,'Total'),'t'));return out;}
+  const tig=(t,e)=>{if(r.tigE)t.n=e==='Total'?r.tot.n:(r.tigE[e]||0);return t;};
+  for(const e of [...new Set(list.map(t=>t.ess))]){const sub=list.filter(t=>t.ess===e);out.push(...sub.map(t=>fin(t,'q')));if(sub.length>1)out.push(fin(tig(sum(sub,e),e),'e'));}
+  out.push(fin(tig(sum(list,'Total'),'Total'),'t'));return out;}
 function classRecap(r){const out=[];const byE={};for(const c of r.classes){c.hm=c.nh?c.sh/c.nh:null;c.vt=c.nh?c.v/c.nh:null;(byE[c.ess]=byE[c.ess]||[]).push(c);}
   const agg=(list,ess)=>{const n=list.reduce((s,c)=>s+c.n,0),v=list.reduce((s,c)=>s+c.v,0),sh=list.reduce((s,c)=>s+c.sh,0),nh=list.reduce((s,c)=>s+c.nh,0),sans=list.reduce((s,c)=>s+c.sans,0);return{ess,n,v,sans,hm:nh?sh/nh:null,vt:nh?v/nh:null};};
   for(const e of Object.keys(byE)){out.push(...byE[e].map(c=>({...c,kind:'c'})));out.push({...agg(byE[e],e),kind:'e'});}
@@ -115,12 +116,14 @@ function recap(lot,sl,role){role=role||'prop';const rows={},cl={},g=grilleFor(lo
     if(x.v==null){t.sans+=a.n||1;continue;}t.v+=x.v;t.sh+=x.h*(a.n||1);t.nh+=a.n||1;for(const tr of x.tronc)add(a.ess+'|'+tr.q+'|'+c,{ess:a.ess,q:tr.q,c},r=>{r.v+=tr.v;r.n+=a.n||1;price(r,a.sl,a.ess,tr.q,a.d,tr.v,a.n||1);});}}
   const list=Object.values(rows).sort((a,b)=>a.ess.localeCompare(b.ess)||a.q.localeCompare(b.q)||a.c-b.c);
   for(const r of list){r.m=r.vp>0?r.mm:null;r.p=r.vp>0?r.mm/r.vp:null;r.partial=r.vp>0&&r.vp<r.v-1e-9;r.dm=r.n?r.sd/r.n:null;r.lm=r.n?r.sl/r.n:null;}
-  const tot={n:list.reduce((s,r)=>s+r.n,0),v:list.reduce((s,r)=>s+r.v,0),m:list.some(r=>r.m!=null)?list.reduce((s,r)=>s+(r.m||0),0):null};
+  /* Sur pied, un arbre a plusieurs tronçons (une ligne par qualité) : les totaux de tiges comptent les arbres, pas les lignes */
+  const tigE=lot.type==='pied'?Object.values(cl).reduce((o,c)=>(o[c.ess]=(o[c.ess]||0)+c.n,o),{}):null;
+  const tot={n:tigE?Object.values(tigE).reduce((s,x)=>s+x,0):list.reduce((s,r)=>s+r.n,0),v:list.reduce((s,r)=>s+r.v,0),m:list.some(r=>r.m!=null)?list.reduce((s,r)=>s+(r.m||0),0):null};
   const prices=Object.values(pr).sort((a,b)=>a.ess.localeCompare(b.ess)||a.q.localeCompare(b.q)||a.gNom.localeCompare(b.gNom)||(a.mod?1:0)-(b.mod?1:0)||a.dmin-b.dmin||(a.p||0)-(b.p||0));
-  return{rows:list,tot,classes:Object.values(cl).sort((a,b)=>a.ess.localeCompare(b.ess)||a.c-b.c),grille:g,prices,role,priced:prices.some(x=>x.p!=null),byDiam:prices.some(x=>x.p!=null&&x.tr!=='tous Ø'&&x.tr!=='sans prix')};}
+  return{rows:list,tot,tigE,classes:Object.values(cl).sort((a,b)=>a.ess.localeCompare(b.ess)||a.c-b.c),grille:g,prices,role,priced:prices.some(x=>x.p!=null),byDiam:prices.some(x=>x.p!=null&&x.tr!=='tous Ø'&&x.tr!=='sans prix')};}
 function priceRecap(r){const multiG=new Set(r.prices.filter(x=>x.gNom).map(x=>x.gNom)).size>1;const out=[];const byE={};
   for(const x of r.prices){(byE[x.ess]=byE[x.ess]||[]).push({...x,kind:'p',lab:(multiG&&x.gNom?x.gNom+' · ':'')+x.tr,m:x.p!=null?x.m:null});}
-  const sum=(a,ess)=>({ess,kind:ess==='Total'?'t':'e',n:a.reduce((s,x)=>s+x.n,0),v:a.reduce((s,x)=>s+x.v,0),m:a.some(x=>x.m!=null)?a.reduce((s,x)=>s+(x.m||0),0):null});
+  const sum=(a,ess)=>({ess,kind:ess==='Total'?'t':'e',n:r.tigE?(ess==='Total'?r.tot.n:(r.tigE[ess]||0)):a.reduce((s,x)=>s+x.n,0),v:a.reduce((s,x)=>s+x.v,0),m:a.some(x=>x.m!=null)?a.reduce((s,x)=>s+(x.m||0),0):null});
   for(const e of Object.keys(byE)){out.push(...byE[e]);if(byE[e].length>1)out.push(sum(byE[e],e));}out.push(sum(r.prices.map(x=>({...x,m:x.p!=null?x.m:null})),'Total'));return out;}
 function listing(lot,sl){const out=[];const gC=lot.isClient?lotGrille(lot):null;if(lot.type==='grumes'){for(const g of lot.grumes)for(const b of g.billons){if(!slMatch(b.sl,sl))continue;
     const p=lot.isClient?prixCli(lot,g,b).p:null;out.push({p,m:p!=null?p*volB(b):null,num:b.label||(numB(g,b)+(b.plq?' (ex '+g.num+'.'+b.rang+')':'')),ess:g.ess,q:b.q||'',l:lenM(b),d:b.d,c:cls(g.ess,cubD(b)),v:volB(b),sl:slName(lot,b.sl),o:g.orig||'',red:redTxt(b)});}}
