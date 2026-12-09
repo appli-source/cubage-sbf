@@ -223,7 +223,7 @@ V.home=()=>{head('Cubage SBF',(isTech()?'Poste bureau technicien · ':'')+(S.par
   <small class="muted" style="text-align:center">Sauvegarder = envoyer vos lots sur le Sheet SBF · Mettre à jour = recevoir essences, qualités, grilles de prix et statuts des ventes</small>
   <small class="muted" style="text-align:center">Version ${(()=>{const m=/app\.js\?v=(\d+)/.exec([...document.scripts].map(x=>x.src).join(' '));return m?m[1]:'?';})()}</small></div>`;
   $('#main').querySelectorAll('[data-mod]').forEach(b=>b.onclick=()=>{S.mod=b.dataset.mod;S.hist=['home'];go('module');});if($('#hMine'))$('#hMine').onclick=()=>pullEdits(true);$('#hSync').onclick=syncAllUI;$('#hRef').onclick=loadRefUI;foot('');};
-V.module=()=>{const m=S.mod||'grumes';head(MODS[m].t);const ls=S.lots.filter(l=>l.type===m);const ng=S.grilles.filter(g=>g.type===m).length;
+V.module=()=>{const m=S.mod||'grumes';head(MODS[m].t);const ls=S.lots.filter(l=>l.type===m&&!l.remote&&!l.archive);const ng=S.grilles.filter(g=>g.type===m).length;
   $('#main').innerHTML=`<div class="stack"><button class="tile" data-go="newLot"><b>+ Ajouter un lot</b><small>${m==='grumes'?'Cubage de grumes bord de route':'Inventaire de bois sur pied'}</small></button>
   <button class="tile light" data-go="lots"><b>Liste des lots</b><small>${ls.length} lot${ls.length>1?'s':''} · recherche par chantier, commune, date</small></button>
   ${m==='grumes'?`<button class="tile light" data-go="clients"><b>Lots clients</b><small>${S.lots.filter(l=>l.type==='client').length} lot(s) client · vente de billons, recoupe</small></button>`:''}
@@ -1416,7 +1416,8 @@ async function loadRefUI(){const set=statusBox();if(!S.params.syncUrl){set('Sync
   set('Lecture du Sheet SBF…','',false);const ok=await loadRef(true);const i=S.refInfo||{};
   if(ok)set('✓ Mise à jour depuis le Sheet',`${i.ess} essences · ${i.qual} qualités · ${i.grilles} grille(s) de prix · barème Chaudé ${i.dmm?'du Sheet':'intégré'}`+(i.chg&&i.chg.length?'\nStatuts mis à jour : '+i.chg.join(' ; '):'\nAucun changement de statut sur vos lots clients.'),true);else set('Échec de la mise à jour',S.refErr||'Vérifiez le réseau et la configuration.',true,true);render();}
 /* Partage de lot entre téléphones : fichier .json (lot + grilles utilisées) */
-function lotFile(l){const gids=[l.grilleId,l.grilleCliId,...(l.sousLots||[]).map(x=>x.grilleId)].filter(Boolean);return new Blob([JSON.stringify({app:'cubage-sbf',lot:l,grilles:S.grilles.filter(g=>gids.includes(g.id))},null,1)],{type:'application/json'});}
+const POSTE_KEYS=['remote','bEdit','readonly','archive','sentAt','pulled','modPar','modLe'];
+function lotFile(l){const lc=Object.assign({},l);POSTE_KEYS.forEach(k=>delete lc[k]);const gids=[l.grilleId,l.grilleCliId,...(l.sousLots||[]).map(x=>x.grilleId)].filter(Boolean);return new Blob([JSON.stringify({app:'cubage-sbf',lot:lc,grilles:S.grilles.filter(g=>gids.includes(g.id))},null,1)],{type:'application/json'});}
 /* Import d'un inventaire de grumes (fichier Excel ou CSV d'un bûcheron) dans un lot de cubage.
    Lecture souple : la ligne d'en-tête est cherchée dans chaque onglet (colonnes Numéro, Longueur, Diamètre, et en option
    Qualité, Essence, Réduction L/Ø, Note/Commentaire) ; une ligne = une grume d'un billon. Format CSV standard : numero;essence;qualite;longueur_m;diametre_cm */
@@ -1476,7 +1477,7 @@ async function importLotFile(file){let j;try{j=JSON.parse(await file.text());}ca
   let n=0,rep=0,last=null;for(const g of j.grilles||[])if(!S.grilles.find(x=>x.id===g.id)){S.grilles.push(g);await saveGrille(g);}
   for(const l of lots){const ex=S.lots.find(x=>x.id===l.id);if(ex){const when=d=>d?new Date(d).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'?';
       if(!confirm('Le lot « '+(l.chantier||l.client||l.id)+' » existe déjà sur ce téléphone (modifié le '+when(ex.updated)+'). Le remplacer par la version reçue (modifiée le '+when(l.updated)+') ?'))continue;S.lots[S.lots.indexOf(ex)]=l;rep++;}else{S.lots.push(l);n++;}
-    if(l.sync==='done')l.sync='pending';l.readonly=false;l.archive=false;delete l.sentAt;await DB.put('lots',l);last=l;}
+    if(l.sync==='done')l.sync='pending';POSTE_KEYS.forEach(k=>delete l[k]);l.readonly=false;l.archive=false;await DB.put('lots',l);last=l;}
   const set=statusBox();set('✓ Fichier importé',(n?n+' lot(s) ajouté(s)':'')+(n&&rep?' · ':'')+(rep?rep+' lot(s) remplacé(s)':'')+(!n&&!rep?'Aucun lot importé.':'')+'\nLe lot vous appartient maintenant : pensez à le sauvegarder sur le Sheet.',true);
   if(last&&lots.length===1&&last.type!=='client'){S.lot=last;S.mod=last.type;S.hist=['home','module','lots'];go('lot');}else render();}
 /* Récupération des lots depuis le Sheet (changement de téléphone) */
@@ -1620,7 +1621,8 @@ function render(){chipCb=null;$('#main').classList.remove('wide');if(S.screen!==
   document.querySelectorAll('[data-open]').forEach(b=>{if(!b.onclick)b.onclick=()=>{S.lot=S.lots.find(l=>l.id===b.dataset.open);S.mod=S.lot.type;S.slFilter='';S.hist=['home','module','lots'];go('lot');};});
   KP.sync();}
 (async()=>{await DB.open();const p=await DB.get('params','params');S.params=Object.assign({},DEF_PARAMS,p||{});setTimeout(()=>{pingRef().catch(()=>{});},1500);try{const bs=await DB.get('params','bureau');if(bs&&bs.j&&isBureau())buildStock(bs.j);}catch(e){}if(S.params.dmm)Object.assign(Calc.DMM,S.params.dmm);
-  S.lots=(await DB.all('lots'))||[];S.grilles=(await DB.all('grilles'))||[];S.lots.forEach(l=>{l.grumes=l.grumes||[];l.arbres=l.arbres||[];l.sousLots=l.sousLots||[];l.classH=l.classH||{};if(!l.base&&l.sync==='done'&&l.type!=='client'){l.base=snap(l);DB.put('lots',l);}});
+  S.lots=(await DB.all('lots'))||[];S.grilles=(await DB.all('grilles'))||[];S.lots.forEach(l=>{l.grumes=l.grumes||[];l.arbres=l.arbres||[];l.sousLots=l.sousLots||[];l.classH=l.classH||{};if(!l.base&&l.sync==='done'&&l.type!=='client'){l.base=snap(l);DB.put('lots',l);}
+    if(l.remote&&(!isBureau()||(!l.bEdit&&!l.readonly))){['remote','bEdit','pulled','modPar','modLe'].forEach(k=>delete l[k]);l.readonly=false;DB.put('lots',l);}});
   /* Lien de configuration : …/cubage-sbf/#cfg=… (adresse du script + clé), à ouvrir une fois par téléphone */
   let cfgOk=false;try{const c=parseCfg(location.hash);if(/#cfg=/.test(location.hash||'')){if(c){S.params.syncUrl=c.u;S.params.syncKey=c.k||'';if(c.b!==undefined)S.params.syncKeyBureau=c.b||'';await saveParams();cfgOk=true;}history.replaceState(null,'',location.pathname);}}catch(e){toast('Lien de configuration illisible');}
   render();if(cfgOk)toast('Synchronisation configurée');
