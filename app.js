@@ -532,6 +532,7 @@ V.saisieG=()=>{const l=S.lot,p=S.params;const ed=S.edit;let g;
     while(f.billons.length>1&&!(f.billons[f.billons.length-1].d>0)){const e=f.billons.pop();if(lenM(e)>0&&!l.lgFixe)toast('Billon '+f.num+'.'+e.rang+' sans diamètre ignoré');}
     if(!f.ess){toast('Choisissez l’essence');return;}
     const bad=f.billons.find(b=>!(lenM(b)>0)||!(b.d>0));if(bad){toast('Longueur et diamètre obligatoires');return;}
+    {const iq=f.billons.findIndex(b=>!b.q);if(iq>=0){toast(f.billons.length>1?'Choisissez la qualité du billon '+(iq+1):'Choisissez la qualité');const c=document.querySelector(`[data-chips="q${iq}"]`);if(c){c.scrollIntoView({block:'center'});c.style.outline='3px solid #c62828';c.style.borderRadius='8px';setTimeout(()=>{c.style.outline='';},2500);}return;}}
     {const r=resteG(f);if(r!=null&&r<-0.005&&!confirm('Les billons font '+f2((f.lt||0)-r)+' m au total, plus que la longueur totale indiquée ('+f2(f.lt)+' m). Valider quand même ?'))return;}
     const numS=String(f.num).replace(/\D/g,'');if(!numS||numS.length>10){toast('N° de grume : 1 à 10 chiffres');return;}
     const dup=l.grumes.find(x=>String(x.num)===numS&&x.id!==ed);if(dup){toast('N° '+numS+' déjà utilisé');return;}
